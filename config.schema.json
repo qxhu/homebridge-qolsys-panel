@@ -1,0 +1,48 @@
+{
+  "pluginAlias": "Qolsys-Panel",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Qolsys IQ Panel bridge - pairs as a virtual IQ Remote over local mTLS/MQTT. Run \"npm run pair\" in the plugin directory first to pair with your panel before configuring this platform.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Qolsys Panel"
+      },
+      "panelIp": {
+        "title": "Panel IP Address",
+        "type": "string",
+        "required": true,
+        "description": "Static local IP of your Qolsys IQ Panel."
+      },
+      "pkiDir": {
+        "title": "PKI Directory",
+        "type": "string",
+        "required": true,
+        "description": "Directory produced by the pairing tool, containing one subfolder per paired identity."
+      },
+      "identity": {
+        "title": "Identity (advanced)",
+        "type": "string",
+        "description": "Only needed if pkiDir contains more than one paired identity."
+      },
+      "pluginIp": {
+        "title": "Plugin IP Address (advanced)",
+        "type": "string",
+        "description": "Override auto-detected local IP, if needed."
+      },
+      "armUserId": {
+        "title": "Arm User ID (advanced)",
+        "type": "integer",
+        "description": "Numeric userID of a dedicated panel user, for attribution in the panel's history log when arming. Defaults to 0."
+      },
+      "disarmUserId": {
+        "title": "Disarm User ID (advanced)",
+        "type": "integer",
+        "description": "Numeric userID of a dedicated panel user, for attribution in the panel's history log when disarming. Defaults to 1."
+      }
+    }
+  }
+}

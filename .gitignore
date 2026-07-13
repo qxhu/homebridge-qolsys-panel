@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.tgz
+
+# Pairing credentials (private key + signed certs for the real panel) - never commit these.
+pki/
