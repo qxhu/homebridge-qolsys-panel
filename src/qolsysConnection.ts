@@ -18,6 +18,11 @@ export interface QolsysConnectionOptions {
 }
 
 const MAX_RECONNECT_DELAY_MS = 300_000
+// The panel fires a burst of dbChanged events (commonly ~15) across several related tables for
+// what is conceptually a single transition (e.g. one arm/disarm). Coalescing them into one
+// stateChanged emit per burst avoids redundant HomeKit characteristic updates and log spam,
+// at the cost of a small (imperceptible for HomeKit) delay.
+const STATE_CHANGE_DEBOUNCE_MS = 150
 
 // Owns the panel connection's full lifecycle: connect, run the session-init handshake, keep the
 // domain model current from live events, and reconnect with exponential backoff on drop - the
@@ -28,6 +33,7 @@ export class QolsysConnection extends EventEmitter {
   private client: QolsysMqttClient | null = null
   private stopped = false
   private reconnectAttempt = 0
+  private stateChangeDebounceTimer: NodeJS.Timeout | null = null
 
   constructor(private readonly options: QolsysConnectionOptions) {
     super()
@@ -40,6 +46,10 @@ export class QolsysConnection extends EventEmitter {
 
   async stop(): Promise<void> {
     this.stopped = true
+    if (this.stateChangeDebounceTimer) {
+      clearTimeout(this.stateChangeDebounceTimer)
+      this.stateChangeDebounceTimer = null
+    }
     await this.client?.disconnect()
   }
 
@@ -78,6 +88,14 @@ export class QolsysConnection extends EventEmitter {
     return this.client
   }
 
+  private scheduleStateChangeEmit(): void {
+    if (this.stateChangeDebounceTimer) clearTimeout(this.stateChangeDebounceTimer)
+    this.stateChangeDebounceTimer = setTimeout(() => {
+      this.stateChangeDebounceTimer = null
+      this.emit('stateChanged', this.getState())
+    }, STATE_CHANGE_DEBOUNCE_MS)
+  }
+
   private async connectLoop(): Promise<void> {
     while (!this.stopped) {
       try {
@@ -111,7 +129,7 @@ export class QolsysConnection extends EventEmitter {
           // Events that arrive before syncdatabase's response are buffered, not applied (see
           // PanelDatabase) - getState() would just report the still-empty baseline, so skip the
           // emit rather than pushing out a misleading empty/incomplete state.
-          if (this.db.isReady()) this.emit('stateChanged', this.getState())
+          if (this.db.isReady()) this.scheduleStateChangeEmit()
         }
       },
     )
