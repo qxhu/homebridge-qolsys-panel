@@ -1,0 +1,185 @@
+<div class="card">
+  <div class="card-body">
+    <h5 class="card-title">Panel Pairing</h5>
+    <p class="text-muted mb-2" id="statusText">Checking pairing status...</p>
+    <div id="pairedInfo" style="display: none" class="mb-2">
+      <strong>Paired identity:</strong> <span id="pairedIdentity"></span>
+    </div>
+    <button type="button" class="btn btn-primary" id="pairBtn">Pair with Panel</button>
+    <button type="button" class="btn btn-secondary" id="cancelBtn" style="display: none">Cancel</button>
+  </div>
+</div>
+
+<div class="card mt-3" id="progressCard" style="display: none">
+  <div class="card-body">
+    <h5 class="card-title">Pairing in progress</h5>
+    <p class="text-muted mb-2">
+      On the panel, go to <strong>Settings &gt; Advanced Settings &gt; Installation &gt; Devices &gt;
+      Wi-Fi Devices &gt; IQ Remote Devices</strong>, and pair now. Your Homebridge host and the panel
+      must be on the same network subnet. This can take a couple of minutes.
+    </p>
+    <pre id="progressLog" style="max-height: 200px; overflow-y: auto; background: #f8f9fa; padding: 8px; font-size: 12px;"></pre>
+  </div>
+</div>
+
+<div class="card mt-3" id="saveCard" style="display: none">
+  <div class="card-body">
+    <h5 class="card-title">Finish setup</h5>
+    <div class="form-group">
+      <label for="fPanelIp">Panel IP Address</label>
+      <input type="text" class="form-control" id="fPanelIp" placeholder="192.168.1.10" required />
+    </div>
+    <div class="form-group">
+      <label for="fArmUserId">Arm User ID (advanced, optional)</label>
+      <input type="number" class="form-control" id="fArmUserId" placeholder="0" />
+    </div>
+    <div class="form-group">
+      <label for="fDisarmUserId">Disarm User ID (advanced, optional)</label>
+      <input type="number" class="form-control" id="fDisarmUserId" placeholder="1" />
+    </div>
+    <button type="button" class="btn btn-success" id="saveBtn">Apply Changes</button>
+    <span class="text-muted small ml-2" id="applyHint" style="display: none">Applied - click <strong>Save</strong> below to write it to disk.</span>
+  </div>
+</div>
+
+<script>
+  let pkiDir = null
+  let loadedConfig = {}
+
+  function withTimeout(promise, ms, label) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms)),
+    ])
+  }
+
+  function appendLog(message) {
+    const el = document.getElementById('progressLog')
+    el.textContent += `${message}\n`
+    el.scrollTop = el.scrollHeight
+  }
+
+  function showSaveCard(panelIp, identity) {
+    document.getElementById('pairedInfo').style.display = ''
+    document.getElementById('pairedIdentity').textContent = identity
+    document.getElementById('fPanelIp').value = panelIp || loadedConfig.panelIp || ''
+    document.getElementById('fArmUserId').value = loadedConfig.armUserId ?? ''
+    document.getElementById('fDisarmUserId').value = loadedConfig.disarmUserId ?? ''
+    document.getElementById('saveCard').style.display = ''
+  }
+
+  async function startPairing() {
+    document.getElementById('progressLog').textContent = ''
+    document.getElementById('progressCard').style.display = ''
+    document.getElementById('pairBtn').style.display = 'none'
+    document.getElementById('cancelBtn').style.display = ''
+    homebridge.showSpinner()
+    try {
+      await withTimeout(homebridge.request('/start-pairing', { pkiDir }), 10000, 'Starting pairing')
+    }
+    catch (err) {
+      homebridge.toast.error(err.message || String(err), 'Failed to start pairing')
+      document.getElementById('pairBtn').style.display = ''
+      document.getElementById('cancelBtn').style.display = 'none'
+    }
+    finally {
+      homebridge.hideSpinner()
+    }
+  }
+
+  async function cancelPairing() {
+    try {
+      await homebridge.request('/cancel-pairing')
+    }
+    catch (err) {
+      // best-effort
+    }
+  }
+
+  async function applyChanges() {
+    const panelIp = document.getElementById('fPanelIp').value.trim()
+    if (!panelIp) {
+      homebridge.toast.error('Panel IP is required.', 'Missing field')
+      return
+    }
+
+    const config = {
+      platform: 'Qolsys-Panel',
+      name: loadedConfig.name || 'Qolsys Panel',
+      panelIp,
+      pkiDir,
+    }
+    const armUserId = document.getElementById('fArmUserId').value
+    const disarmUserId = document.getElementById('fDisarmUserId').value
+    if (armUserId !== '') config.armUserId = Number.parseInt(armUserId, 10)
+    if (disarmUserId !== '') config.disarmUserId = Number.parseInt(disarmUserId, 10)
+
+    homebridge.showSpinner()
+    try {
+      await withTimeout(homebridge.updatePluginConfig([config]), 15000, 'Applying changes')
+      document.getElementById('applyHint').style.display = ''
+      homebridge.toast.success('Now click Save (below) to write this to disk, then restart Homebridge.', 'Applied')
+    }
+    catch (err) {
+      homebridge.toast.error(err.message || String(err), 'Apply failed')
+    }
+    finally {
+      homebridge.hideSpinner()
+    }
+  }
+
+  homebridge.addEventListener('qolsys-pairing-log', (event) => {
+    appendLog(event.data.message)
+  })
+
+  homebridge.addEventListener('qolsys-pairing-done', (event) => {
+    document.getElementById('cancelBtn').style.display = 'none'
+    document.getElementById('pairBtn').style.display = ''
+    document.getElementById('pairBtn').textContent = 'Pair Again'
+    if (event.data.success) {
+      appendLog(`Paired with panel ${event.data.panelMac} at ${event.data.panelIp}.`)
+      homebridge.toast.success('Pairing complete.', 'Success')
+      showSaveCard(event.data.panelIp, event.data.randomMacId)
+    }
+    else {
+      appendLog(`Pairing failed: ${event.data.error}`)
+      homebridge.toast.error(event.data.error, 'Pairing failed')
+    }
+  })
+
+  document.getElementById('pairBtn').addEventListener('click', startPairing)
+  document.getElementById('cancelBtn').addEventListener('click', cancelPairing)
+  document.getElementById('saveBtn').addEventListener('click', applyChanges)
+
+  ;(async () => {
+    homebridge.showSpinner()
+    try {
+      const configs = await withTimeout(homebridge.getPluginConfig(), 15000, 'Loading current config')
+      loadedConfig = configs[0] || {}
+
+      const dirResult = await withTimeout(homebridge.request('/default-pki-dir'), 10000, 'Determining storage path')
+      pkiDir = loadedConfig.pkiDir || dirResult.pkiDir
+
+      const { identities } = await withTimeout(homebridge.request('/list-identities', { pkiDir }), 10000, 'Checking pairing status')
+      const identity = loadedConfig.identity || (identities.length === 1 ? identities[0] : null)
+
+      if (identity && identities.includes(identity)) {
+        document.getElementById('statusText').textContent = 'Already paired with a panel.'
+        document.getElementById('pairBtn').textContent = 'Pair Again'
+        showSaveCard(loadedConfig.panelIp, identity)
+      }
+      else if (identities.length > 1) {
+        document.getElementById('statusText').textContent = `Multiple paired identities found (${identities.join(', ')}) - set "identity" in the config manually, or pair a new one below.`
+      }
+      else {
+        document.getElementById('statusText').textContent = 'Not paired yet.'
+      }
+    }
+    catch (err) {
+      homebridge.toast.error(err.message || String(err), 'Failed to load current config')
+    }
+    finally {
+      homebridge.hideSpinner()
+    }
+  })()
+</script>
