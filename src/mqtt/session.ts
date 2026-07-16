@@ -3,6 +3,7 @@ import type { QolsysMqttClient } from './qolsysMqttClient.js'
 export interface PanelInitResult {
   masterImei: string
   primaryProductType: string
+  primarySdkVersion: string
   fullDbData: unknown
 }
 
@@ -77,6 +78,7 @@ export async function initializeSession(
   return {
     masterImei: connectResponse.master_imei ?? '',
     primaryProductType: connectResponse.primary_product_type ?? '',
+    primarySdkVersion: connectResponse.primary_sdk_version ?? '',
     fullDbData: dbResponse.fulldbdata,
   }
 }

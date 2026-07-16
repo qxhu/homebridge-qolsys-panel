@@ -20,6 +20,7 @@ export interface QolsysConnectionOptions {
 export interface PanelMetadata {
   masterImei: string
   primaryProductType: string
+  primarySdkVersion: string
 }
 
 const MAX_RECONNECT_DELAY_MS = 300_000
@@ -39,7 +40,7 @@ export class QolsysConnection extends EventEmitter {
   private stopped = false
   private reconnectAttempt = 0
   private stateChangeDebounceTimer: NodeJS.Timeout | null = null
-  private panelMetadata: PanelMetadata = { masterImei: '', primaryProductType: '' }
+  private panelMetadata: PanelMetadata = { masterImei: '', primaryProductType: '', primarySdkVersion: '' }
 
   constructor(private readonly options: QolsysConnectionOptions) {
     super()
@@ -157,6 +158,7 @@ export class QolsysConnection extends EventEmitter {
     this.panelMetadata = {
       masterImei: result.masterImei,
       primaryProductType: result.primaryProductType,
+      primarySdkVersion: result.primarySdkVersion,
     }
     this.options.log(`syncdatabase returned fullDbData with ${tableCount} table(s) (master IMEI ${result.masterImei}).`)
     this.db.loadFullDbData(result.fullDbData)

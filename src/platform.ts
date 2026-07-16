@@ -176,6 +176,6 @@ export class QolsysPlatform implements DynamicPlatformPlugin {
     info?.setCharacteristic(this.api.hap.Characteristic.Manufacturer, 'Qolsys')
     info?.setCharacteristic(this.api.hap.Characteristic.Model, `${panelModel} ${model}`)
     info?.setCharacteristic(this.api.hap.Characteristic.SerialNumber, `${panelSerial}-${serialSuffix}`)
-    info?.setCharacteristic(this.api.hap.Characteristic.FirmwareRevision, getVersion())
+    info?.setCharacteristic(this.api.hap.Characteristic.FirmwareRevision, metadata.primarySdkVersion || getVersion())
   }
 }
