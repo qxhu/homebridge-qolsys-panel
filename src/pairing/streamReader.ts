@@ -4,6 +4,8 @@ type PendingRead =
   | { kind: 'chunk', resolve: (buf: Buffer) => void, reject: (err: Error) => void }
   | { kind: 'until', delimiter: Buffer, resolve: (buf: Buffer) => void, reject: (err: Error) => void }
 
+const MAX_HANDSHAKE_BYTES = 1024 * 1024
+
 // Buffers incoming TLS data so the pairing handshake can be written as a linear sequence of
 // awaits (readChunk / readUntil) instead of a stateful 'data' event handler, mirroring the
 // asyncio.StreamReader.read()/readuntil() calls QolsysController's pairing_server.py makes.
@@ -16,6 +18,10 @@ export class SocketReader {
   constructor(socket: TLSSocket) {
     socket.on('data', (chunk: Buffer) => {
       this.buffer = Buffer.concat([this.buffer, chunk])
+      if (this.buffer.length > MAX_HANDSHAKE_BYTES) {
+        this.closeError = new Error(`Pairing handshake exceeded ${MAX_HANDSHAKE_BYTES} bytes`)
+        socket.destroy(this.closeError)
+      }
       this.tryResolve()
     })
     socket.on('close', () => {

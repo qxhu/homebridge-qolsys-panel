@@ -76,7 +76,10 @@ export class QolsysMqttClient {
 
     this.client.on('message', (topic, payload) => this.handleMessage(topic, payload))
     this.client.on('error', err => this.log(`MQTT error: ${err.message}`))
-    this.client.on('close', () => this.resolveClosed?.())
+    this.client.on('close', () => {
+      this.rejectPendingCommands(new Error('MQTT client disconnected'))
+      this.resolveClosed?.()
+    })
 
     await this.client.subscribeAsync(TOPIC_PANEL_EVENTS)
     await this.client.subscribeAsync(responseTopic(this.remoteMacFormatted))
@@ -85,11 +88,7 @@ export class QolsysMqttClient {
   }
 
   async disconnect(): Promise<void> {
-    for (const [, pending] of this.pending) {
-      clearTimeout(pending.timer)
-      pending.reject(new Error('MQTT client disconnected'))
-    }
-    this.pending.clear()
+    this.rejectPendingCommands(new Error('MQTT client disconnected'))
 
     if (this.client) {
       await this.client.endAsync()
@@ -117,8 +116,26 @@ export class QolsysMqttClient {
       this.pending.set(requestID, { resolve, reject, timer })
     })
 
-    await this.client.publishAsync(TOPIC_COMMAND, JSON.stringify(payload))
+    try {
+      await this.client.publishAsync(TOPIC_COMMAND, JSON.stringify(payload))
+    }
+    catch (error) {
+      const pending = this.pending.get(requestID)
+      if (pending) {
+        clearTimeout(pending.timer)
+        this.pending.delete(requestID)
+      }
+      throw error
+    }
     return result
+  }
+
+  private rejectPendingCommands(error: Error): void {
+    for (const [, pending] of this.pending) {
+      clearTimeout(pending.timer)
+      pending.reject(error)
+    }
+    this.pending.clear()
   }
 
   private handleMessage(topic: string, payload: Buffer): void {

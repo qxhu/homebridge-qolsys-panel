@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import forge from 'node-forge'
 
@@ -77,10 +77,13 @@ export async function ensurePki(baseDir: string, id: string, keySize = 2048): Pr
   const paths = pkiPaths(baseDir, id)
 
   if ((await exists(paths.key)) && (await exists(paths.cer)) && (await exists(paths.csr))) {
+    await chmod(paths.dir, 0o700)
+    await chmod(paths.key, 0o600)
     return paths
   }
 
-  await mkdir(paths.dir, { recursive: true })
+  await mkdir(paths.dir, { recursive: true, mode: 0o700 })
+  await chmod(paths.dir, 0o700)
 
   const keys = await generateKeyPair(keySize)
 
@@ -106,7 +109,8 @@ export async function ensurePki(baseDir: string, id: string, keySize = 2048): Pr
   ])
   csr.sign(keys.privateKey, forge.md.sha256.create())
 
-  await writeFile(paths.key, forge.pki.privateKeyToPem(keys.privateKey))
+  await writeFile(paths.key, forge.pki.privateKeyToPem(keys.privateKey), { mode: 0o600 })
+  await chmod(paths.key, 0o600)
   await writeFile(paths.cer, forge.pki.certificateToPem(cert))
   await writeFile(paths.csr, forge.pki.certificationRequestToPem(csr))
 
