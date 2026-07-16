@@ -17,6 +17,11 @@ export interface QolsysConnectionOptions {
   log: (msg: string) => void
 }
 
+export interface PanelMetadata {
+  masterImei: string
+  primaryProductType: string
+}
+
 const MAX_RECONNECT_DELAY_MS = 300_000
 // The panel fires a burst of dbChanged events (commonly ~15) across several related tables for
 // what is conceptually a single transition (e.g. one arm/disarm). Coalescing them into one
@@ -34,6 +39,7 @@ export class QolsysConnection extends EventEmitter {
   private stopped = false
   private reconnectAttempt = 0
   private stateChangeDebounceTimer: NodeJS.Timeout | null = null
+  private panelMetadata: PanelMetadata = { masterImei: '', primaryProductType: '' }
 
   constructor(private readonly options: QolsysConnectionOptions) {
     super()
@@ -55,6 +61,10 @@ export class QolsysConnection extends EventEmitter {
 
   getState(): PanelState {
     return parseFullDbData(this.db.toFullDbData())
+  }
+
+  getPanelMetadata(): PanelMetadata {
+    return this.panelMetadata
   }
 
   async armStay(partitionId: string): Promise<void> {
@@ -144,6 +154,10 @@ export class QolsysConnection extends EventEmitter {
       this.options.log,
     )
     const tableCount = Array.isArray(result.fullDbData) ? result.fullDbData.length : -1
+    this.panelMetadata = {
+      masterImei: result.masterImei,
+      primaryProductType: result.primaryProductType,
+    }
     this.options.log(`syncdatabase returned fullDbData with ${tableCount} table(s) (master IMEI ${result.masterImei}).`)
     this.db.loadFullDbData(result.fullDbData)
     this.emit('stateChanged', this.getState())

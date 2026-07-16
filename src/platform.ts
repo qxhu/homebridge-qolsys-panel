@@ -10,7 +10,7 @@ import { classifySensor } from './homekit/sensorClassification.js'
 import { getLocalIp } from './pairing/network.js'
 import { formatMac, pkiPaths } from './pairing/pki.js'
 import { QolsysConnection } from './qolsysConnection.js'
-import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js'
+import { PLATFORM_NAME, PLUGIN_NAME, getVersion } from './settings.js'
 
 export class QolsysPlatform implements DynamicPlatformPlugin {
   private readonly cachedAccessories = new Map<string, PlatformAccessory>()
@@ -125,6 +125,7 @@ export class QolsysPlatform implements DynamicPlatformPlugin {
     let wrapper = this.securitySystems.get(uuid)
     if (!wrapper) {
       const accessory = this.getOrCreateAccessory(uuid, partition.name || 'Security System')
+      this.setAccessoryInformation(accessory, 'Security System', `partition-${partition.partitionId}`)
       wrapper = new SecuritySystemAccessory(this.api, accessory, this.connection!, partition.partitionId, msg => this.log.info(msg))
       this.securitySystems.set(uuid, wrapper)
     }
@@ -136,6 +137,7 @@ export class QolsysPlatform implements DynamicPlatformPlugin {
     let wrapper = this.sensors.get(uuid)
     if (!wrapper) {
       const accessory = this.getOrCreateAccessory(uuid, zone.name)
+      this.setAccessoryInformation(accessory, 'Zone Sensor', `zone-${zone.zoneId}`)
       wrapper = new SensorAccessory(this.api, accessory, zone)
       this.sensors.set(uuid, wrapper)
     }
@@ -147,6 +149,7 @@ export class QolsysPlatform implements DynamicPlatformPlugin {
     let wrapper = this.garageDoors.get(uuid)
     if (!wrapper) {
       const accessory = this.getOrCreateAccessory(uuid, device.name)
+      this.setAccessoryInformation(accessory, 'Virtual Device', `device-${device.deviceId}`)
       wrapper = new GarageDoorAccessory(this.api, accessory, this.connection!, device.deviceId, msg => this.log.info(msg))
       this.garageDoors.set(uuid, wrapper)
     }
@@ -163,5 +166,16 @@ export class QolsysPlatform implements DynamicPlatformPlugin {
     const accessory = new this.api.platformAccessory(name, uuid)
     this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory])
     return accessory
+  }
+
+  private setAccessoryInformation(accessory: PlatformAccessory, model: string, serialSuffix: string): void {
+    const metadata = this.connection!.getPanelMetadata()
+    const panelModel = metadata.primaryProductType || 'IQ Panel'
+    const panelSerial = metadata.masterImei || (this.config as QolsysPlatformConfig).panelIp
+    const info = accessory.getService(this.api.hap.Service.AccessoryInformation)
+    info?.setCharacteristic(this.api.hap.Characteristic.Manufacturer, 'Qolsys')
+    info?.setCharacteristic(this.api.hap.Characteristic.Model, `${panelModel} ${model}`)
+    info?.setCharacteristic(this.api.hap.Characteristic.SerialNumber, `${panelSerial}-${serialSuffix}`)
+    info?.setCharacteristic(this.api.hap.Characteristic.FirmwareRevision, getVersion())
   }
 }
