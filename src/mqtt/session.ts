@@ -78,7 +78,7 @@ export async function initializeSession(
   return {
     masterImei: connectResponse.master_imei ?? '',
     primaryProductType: connectResponse.primary_product_type ?? '',
-    primarySdkVersion: connectResponse.primary_sdk_version ?? '',
+    primarySdkVersion: String(connectResponse.primary_sdk_version ?? ''),
     fullDbData: dbResponse.fulldbdata,
   }
 }
