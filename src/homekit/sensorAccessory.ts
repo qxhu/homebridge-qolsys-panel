@@ -2,20 +2,16 @@ import type { API, PlatformAccessory, Service } from 'homebridge'
 import type { Zone } from '../state/panelState.js'
 import { classifySensor } from './sensorClassification.js'
 
-// "Closed"/"Normal" are the confirmed real-panel idle values (from a live capture) for
-// door/window and water sensors respectively; everything else is treated as the triggered state.
-// Motion has no confirmed "Active" example from this panel's data (all zones were idle during
-// capture) but matches ha-qolsys-panel's status handling.
+// One universal check across every zone/sensor type, matching ha-qolsys-panel's actual
+// ZonesSensor.is_on exactly (confirmed against the qolsys_controller PyPI package's ZoneStatus
+// enum) rather than per-sensor-type string comparisons. Notably "Active" is the nominal/idle
+// reporting value (zone armed and monitoring, no detection) while "Activated" is the real
+// triggered state - conflating the two (as an earlier version of this function did for motion,
+// matching on "active") makes a motion sensor permanently show as triggered.
+const TRIGGERED_STATUSES = new Set(['open', 'alarmed', 'activated', 'disconnected', 'inactive'])
+
 function isTriggered(zone: Zone): boolean {
-  const status = zone.status.toLowerCase()
-  switch (classifySensor(zone.sensorType)) {
-    case 'contact': return status !== 'closed'
-    case 'motion': return status === 'active'
-    case 'smoke': return status !== 'normal'
-    case 'co': return status !== 'normal'
-    case 'leak': return status !== 'normal'
-    default: return false
-  }
+  return TRIGGERED_STATUSES.has(zone.status.toLowerCase())
 }
 
 export class SensorAccessory {
