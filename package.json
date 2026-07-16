@@ -35,6 +35,7 @@
   "scripts": {
     "build": "tsc && npm run plugin-ui",
     "plugin-ui": "mkdir -p dist/homebridge-ui/public && cp src/homebridge-ui/public/index.html dist/homebridge-ui/public/index.html",
+    "test": "npm run build && node --test test/*.test.mjs",
     "pair": "tsx src/pairing/cli.ts",
     "mqtt-test": "tsx src/mqtt/cli.ts",
     "watch": "npm run build && npm link && nodemon"
