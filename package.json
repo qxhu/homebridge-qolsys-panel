@@ -3,7 +3,7 @@
   "displayName": "Homebridge Qolsys Panel",
   "type": "module",
   "version": "0.1.0",
-  "description": "Qolsys IQ Panel bridge for Homebridge - pairs as a virtual IQ Remote over local mTLS/MQTT, inspired by ha-qolsys-panel/QolsysController, and exposes partitions/zones directly as HomeKit accessories.",
+  "description": "Qolsys IQ Panel platform for Homebridge with local IQ Remote pairing, security partitions, zones, and garage door accessories.",
   "license": "Apache-2.0",
   "author": "qxhu",
   "repository": {
@@ -18,6 +18,7 @@
     "homebridge-plugin",
     "security-system",
     "qolsys",
+    "iq-panel",
     "alarm",
     "homebridge"
   ],
@@ -30,7 +31,7 @@
   ],
   "engines": {
     "homebridge": "^1.9.0 || ^2.0.0",
-    "node": "^20 || ^22 || ^24"
+    "node": "^22.10.0 || ^24.0.0"
   },
   "scripts": {
     "build": "tsc && npm run plugin-ui",
@@ -38,6 +39,7 @@
     "test": "npm run build && node --test test/*.test.mjs",
     "pair": "tsx src/pairing/cli.ts",
     "mqtt-test": "tsx src/mqtt/cli.ts",
+    "prepublishOnly": "npm test",
     "watch": "npm run build && npm link && nodemon"
   },
   "dependencies": {

@@ -2,6 +2,7 @@
   "pluginAlias": "Qolsys-Panel",
   "pluginType": "platform",
   "singular": true,
+  "strictValidation": false,
   "customUi": true,
   "customUiPath": "./dist/homebridge-ui",
   "headerDisplay": "Qolsys IQ Panel bridge - pairs as a virtual IQ Remote over local mTLS/MQTT. Use the settings page's Pair with Panel button to pair (or re-pair) rather than hand-editing pkiDir/identity below.",
