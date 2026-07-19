@@ -3,7 +3,7 @@
   "displayName": "Homebridge Qolsys Panel",
   "type": "module",
   "version": "0.1.0",
-  "description": "Qolsys IQ Panel bridge for Homebridge - pairs as a virtual IQ Remote over local mTLS/MQTT inspired by ha-qolsys-panel/QolsysController and exposes partitions/zones directly as HomeKit accessories.",
+  "description": "Qolsys IQ Panel bridge for Homebridge - pairs as a virtual IQ Remote over local mTLS/MQTT, inspired by ha-qolsys-panel/QolsysController, and exposes partitions/zones directly as HomeKit accessories.",
   "license": "Apache-2.0",
   "author": "qxhu",
   "repository": {

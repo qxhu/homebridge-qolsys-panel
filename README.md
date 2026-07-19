@@ -1,9 +1,8 @@
 # homebridge-qolsys-panel
 
-Qolsys IQ Panel bridge for Homebridge. Pairs as a virtual IQ Remote over local mTLS/MQTT — the
-public behavior and integration model `ha-qolsys-panel` / `QolsysController` use for Home Assistant — rather than the
-raw Control4-socket-plus-external-MQTT-broker approach some other integrations use. No AppDaemon,
-no separate MQTT broker: this plugin talks to the panel directly.
+Qolsys IQ Panel bridge for Homebridge. Pairs as a virtual IQ Remote over local mTLS/MQTT, inspired
+by the public behavior and integration model used by `ha-qolsys-panel` / `QolsysController` for
+Home Assistant. No AppDaemon, no separate MQTT broker: this plugin talks to the panel directly.
 
 ## Requirements
 

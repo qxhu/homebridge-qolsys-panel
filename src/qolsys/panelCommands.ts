@@ -1,11 +1,11 @@
 import type { QolsysMqttClient } from '../mqtt/qolsysMqttClient.js'
 import type { Partition } from '../state/panelState.js'
 
-// The panel's own PIN hash (userPin in the `user` table) is never used by this plugin, or by
-// QolsysController upstream - the arm/disarm payload only carries a plain numeric userID for
-// attribution in the panel's own history log, not a code. The mTLS-paired identity is the actual
-// security boundary, not an app-level PIN check. Defaults match QolsysController's behavior when
-// code-checking is disabled: userID 0 for arm, 1 for disarm.
+// The panel's own PIN hash (userPin in the `user` table) is never used by this plugin. The
+// arm/disarm payload only carries a plain numeric userID for attribution in the panel's own history
+// log, not a code. The mTLS-paired identity is the actual security boundary, not an app-level PIN
+// check. Defaults match QolsysController's behavior when code-checking is disabled: userID 0 for
+// arm, 1 for disarm.
 const DEFAULT_ARM_USER_ID = 0
 const DEFAULT_DISARM_USER_ID = 1
 
