@@ -2,7 +2,7 @@
   "name": "homebridge-qolsys-panel",
   "displayName": "Homebridge Qolsys Panel",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Qolsys IQ Panel platform for Homebridge with local IQ Remote pairing, security partitions, zones, and garage door accessories.",
   "license": "Apache-2.0",
   "author": "qxhu",
