@@ -1,7 +1,7 @@
 import type { PkiPaths } from './pairing/pki.js'
 import { EventEmitter } from 'node:events'
 import { QolsysMqttClient } from './mqtt/qolsysMqttClient.js'
-import { initializeSession } from './mqtt/session.js'
+import { initializeSession, sendPingKeepalive } from './mqtt/session.js'
 import { armAway as sendArmAway, armNight as sendArmNight, armStay as sendArmStay, disarm as sendDisarm, setVirtualDeviceState as sendSetVirtualDeviceState } from './qolsys/panelCommands.js'
 import { isDbChangedEvent, PanelDatabase } from './state/liveUpdate.js'
 import { parseFullDbData, type PanelState } from './state/panelState.js'
@@ -24,6 +24,9 @@ export interface PanelMetadata {
 }
 
 const MAX_RECONNECT_DELAY_MS = 300_000
+// Matches QolsysController's mqtt_ping default - the panel needs a repeated pingevent to keep
+// reporting this remote as "Active", not just the one sent during the initial handshake.
+const PING_KEEPALIVE_INTERVAL_MS = 300_000
 // The panel fires a burst of dbChanged events (commonly ~15) across several related tables for
 // what is conceptually a single transition (e.g. one arm/disarm). Coalescing them into one
 // stateChanged emit per burst avoids redundant HomeKit characteristic updates and log spam,
@@ -40,6 +43,7 @@ export class QolsysConnection extends EventEmitter {
   private stopped = false
   private reconnectAttempt = 0
   private stateChangeDebounceTimer: NodeJS.Timeout | null = null
+  private pingTimer: NodeJS.Timeout | null = null
   private panelMetadata: PanelMetadata = { masterImei: '', primaryProductType: '', primarySdkVersion: '' }
 
   constructor(private readonly options: QolsysConnectionOptions) {
@@ -57,6 +61,7 @@ export class QolsysConnection extends EventEmitter {
       clearTimeout(this.stateChangeDebounceTimer)
       this.stateChangeDebounceTimer = null
     }
+    this.stopPingKeepalive()
     await this.client?.disconnect()
   }
 
@@ -97,6 +102,21 @@ export class QolsysConnection extends EventEmitter {
   private requireClient(): QolsysMqttClient {
     if (!this.client) throw new Error('Not connected to panel')
     return this.client
+  }
+
+  private startPingKeepalive(client: QolsysMqttClient): void {
+    this.pingTimer = setInterval(() => {
+      sendPingKeepalive(client, this.options.pluginIp, this.options.remoteMacFormatted).catch((err) => {
+        this.options.log(`Keepalive pingevent failed: ${(err as Error).message}`)
+      })
+    }, PING_KEEPALIVE_INTERVAL_MS)
+  }
+
+  private stopPingKeepalive(): void {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer)
+      this.pingTimer = null
+    }
   }
 
   private scheduleStateChangeEmit(): void {
@@ -164,7 +184,9 @@ export class QolsysConnection extends EventEmitter {
     this.db.loadFullDbData(result.fullDbData)
     this.emit('stateChanged', this.getState())
 
+    this.startPingKeepalive(client)
     await client.waitUntilClosed()
+    this.stopPingKeepalive()
     this.client = null
   }
 }

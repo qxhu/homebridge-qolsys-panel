@@ -41,6 +41,13 @@ Pairing again with **Pair with Panel** generates a fresh identity — it doesn't
 the previous one on the panel side. If you re-pair, remove the old entry from the panel's IQ
 Remote Devices list once you've confirmed the new one works.
 
+If a re-pair attempt doesn't seem to save on the panel side (the new device never shows up under
+IQ Remote Devices), the most common cause is a stale entry from a previous identity still sitting
+in that list — some panel firmware silently ignores a new pairing once its IQ Remote slot limit is
+reached, rather than erroring. Remove the old entry on the panel first, then use **Forget** next to
+the old identity on the plugin's settings page (or `npm run pair -- --dir <pki-dir> --id <identity>
+--clear` from a terminal) to delete its local keys, and pair again.
+
 ## Configuration reference
 
 | Field | Required | Description |

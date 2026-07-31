@@ -2,9 +2,7 @@
   <div class="card-body">
     <h5 class="card-title">Panel Pairing</h5>
     <p class="text-muted mb-2" id="statusText">Checking pairing status...</p>
-    <div id="pairedInfo" style="display: none" class="mb-2">
-      <strong>Paired identity:</strong> <span id="pairedIdentity"></span>
-    </div>
+    <div id="identityList" class="mb-2"></div>
     <button type="button" class="btn btn-primary" id="pairBtn">Pair with Panel</button>
     <button type="button" class="btn btn-secondary" id="cancelBtn" style="display: none">Cancel</button>
   </div>
@@ -18,7 +16,7 @@
       Wi-Fi Devices &gt; IQ Remote Devices</strong>, and pair now. Your Homebridge host and the panel
       must be on the same network subnet. This can take a couple of minutes.
     </p>
-    <pre id="progressLog" style="max-height: 200px; overflow-y: auto; background: #f8f9fa; padding: 8px; font-size: 12px;"></pre>
+    <pre id="progressLog" class="qolsys-log"></pre>
   </div>
 </div>
 
@@ -42,6 +40,51 @@
   </div>
 </div>
 
+<style>
+  /*
+   * Homebridge's own wrapper script (custom-plugins.component.ts's injectDefaultStyles) already
+   * adds a `dark-mode` class to this iframe's <body> itself, before this page is shown, whenever
+   * the surrounding UI is in dark mode - no JS needed here to detect or apply it. (Don't add one:
+   * an earlier version of this file called homebridge.userCurrentLightingMode() and used
+   * classList.toggle() to set the class ourselves, which could race with and strip the class the
+   * host had already added, breaking the host's own dark-mode CSS for everything on this page.)
+   */
+  .qolsys-log {
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 8px;
+    font-size: 12px;
+    background: #f8f9fa;
+    color: #212529;
+    border: 1px solid rgba(0, 0, 0, 0.125);
+    border-radius: 4px;
+  }
+
+  .qolsys-identity-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 0;
+  }
+
+  body.dark-mode .qolsys-log {
+    background: #2b2b2b;
+    color: #e0e0e0;
+    border-color: rgba(255, 255, 255, 0.125);
+  }
+
+  /*
+   * Homebridge's own dark theme (ui/src/scss/themes/themes-dark.scss) never overrides Bootstrap's
+   * .text-muted - its color variable stays at the light-mode value (a dark, near-black gray),
+   * which is illegible against this page's dark background. #9e9e9e matches the $secondaryText
+   * color that theme uses for muted/secondary text elsewhere.
+   */
+  body.dark-mode .text-muted {
+    color: #9e9e9e !important;
+  }
+</style>
+
 <script>
   let pkiDir = null
   let loadedConfig = {}
@@ -60,12 +103,102 @@
   }
 
   function showSaveCard(panelIp, identity) {
-    document.getElementById('pairedInfo').style.display = ''
-    document.getElementById('pairedIdentity').textContent = identity
     document.getElementById('fPanelIp').value = panelIp || loadedConfig.panelIp || ''
     document.getElementById('fArmUserId').value = loadedConfig.armUserId ?? ''
     document.getElementById('fDisarmUserId').value = loadedConfig.disarmUserId ?? ''
     document.getElementById('saveCard').style.display = ''
+  }
+
+  async function clearIdentity(identity) {
+    homebridge.showSpinner()
+    try {
+      await withTimeout(homebridge.request('/clear-identity', { pkiDir, identity }), 10000, 'Clearing identity')
+
+      if (loadedConfig.identity === identity) {
+        const { identity: _drop, ...rest } = loadedConfig
+        loadedConfig = rest
+        await homebridge.updatePluginConfig([{ ...rest, platform: 'Qolsys-Panel' }])
+        homebridge.toast.success('Cleared. Click Save (below) to also remove it from your saved config.', 'Identity cleared')
+      }
+      else {
+        homebridge.toast.success('Cleared local pairing keys.', 'Identity cleared')
+      }
+
+      await refreshStatus()
+    }
+    catch (err) {
+      homebridge.toast.error(err.message || String(err), 'Failed to clear identity')
+    }
+    finally {
+      homebridge.hideSpinner()
+    }
+  }
+
+  // The plugin-settings iframe's sandbox doesn't include allow-modals, so window.confirm()
+  // silently returns false with no dialog shown - this renders its own inline confirm/cancel
+  // step in the row instead of relying on one.
+  function renderForgetControl(row, identity) {
+    row.innerHTML = ''
+
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'btn btn-sm btn-outline-danger'
+    btn.textContent = 'Forget'
+    btn.addEventListener('click', () => renderConfirmControl(row, identity))
+    row.appendChild(btn)
+  }
+
+  function renderConfirmControl(row, identity) {
+    row.innerHTML = ''
+
+    const warning = document.createElement('span')
+    warning.className = 'text-muted small mr-2'
+    warning.textContent = 'Remove local keys? Also remove this entry on the panel itself.'
+    row.appendChild(warning)
+
+    const confirmBtn = document.createElement('button')
+    confirmBtn.type = 'button'
+    confirmBtn.className = 'btn btn-sm btn-danger mr-1'
+    confirmBtn.textContent = 'Confirm Forget'
+    confirmBtn.addEventListener('click', () => clearIdentity(identity))
+    row.appendChild(confirmBtn)
+
+    const cancelBtn = document.createElement('button')
+    cancelBtn.type = 'button'
+    cancelBtn.className = 'btn btn-sm btn-outline-secondary'
+    cancelBtn.textContent = 'Cancel'
+    cancelBtn.addEventListener('click', () => renderForgetControl(row, identity))
+    row.appendChild(cancelBtn)
+  }
+
+  function renderIdentityList(identities, activeIdentity) {
+    const container = document.getElementById('identityList')
+    container.innerHTML = ''
+    for (const identity of identities) {
+      const row = document.createElement('div')
+      row.className = 'qolsys-identity-row'
+
+      const label = document.createElement('span')
+      if (identity === activeIdentity) {
+        const strong = document.createElement('strong')
+        strong.textContent = identity
+        label.appendChild(strong)
+        const tag = document.createElement('span')
+        tag.className = 'text-muted small'
+        tag.textContent = ' (active)'
+        label.appendChild(tag)
+      }
+      else {
+        label.textContent = identity
+      }
+      row.appendChild(label)
+
+      const actions = document.createElement('span')
+      row.appendChild(actions)
+      renderForgetControl(actions, identity)
+
+      container.appendChild(row)
+    }
   }
 
   async function startPairing() {
@@ -109,6 +242,7 @@
       panelIp,
       pkiDir,
     }
+    if (loadedConfig.identity) config.identity = loadedConfig.identity
     const armUserId = document.getElementById('fArmUserId').value
     const disarmUserId = document.getElementById('fDisarmUserId').value
     if (armUserId !== '') config.armUserId = Number.parseInt(armUserId, 10)
@@ -117,6 +251,7 @@
     homebridge.showSpinner()
     try {
       await withTimeout(homebridge.updatePluginConfig([config]), 15000, 'Applying changes')
+      loadedConfig = config
       document.getElementById('applyHint').style.display = ''
       homebridge.toast.success('Now click Save (below) to write this to disk, then restart Homebridge.', 'Applied')
     }
@@ -139,7 +274,9 @@
     if (event.data.success) {
       appendLog(`Paired with panel ${event.data.panelMac} at ${event.data.panelIp}.`)
       homebridge.toast.success('Pairing complete.', 'Success')
+      loadedConfig = { ...loadedConfig, identity: event.data.randomMacId }
       showSaveCard(event.data.panelIp, event.data.randomMacId)
+      refreshStatus()
     }
     else {
       appendLog(`Pairing failed: ${event.data.error}`)
@@ -151,6 +288,27 @@
   document.getElementById('cancelBtn').addEventListener('click', cancelPairing)
   document.getElementById('saveBtn').addEventListener('click', applyChanges)
 
+  async function refreshStatus() {
+    const { identities } = await withTimeout(homebridge.request('/list-identities', { pkiDir }), 10000, 'Checking pairing status')
+    const identity = loadedConfig.identity || (identities.length === 1 ? identities[0] : null)
+
+    renderIdentityList(identities, identity)
+
+    if (identity && identities.includes(identity)) {
+      document.getElementById('statusText').textContent = 'Already paired with a panel.'
+      document.getElementById('pairBtn').textContent = 'Pair Again'
+      showSaveCard(loadedConfig.panelIp, identity)
+    }
+    else if (identities.length > 1) {
+      document.getElementById('statusText').textContent = `Multiple paired identities found - set "identity" in the config manually, or pair a new one below.`
+    }
+    else {
+      document.getElementById('statusText').textContent = 'Not paired yet.'
+      document.getElementById('pairBtn').textContent = 'Pair with Panel'
+      document.getElementById('saveCard').style.display = 'none'
+    }
+  }
+
   ;(async () => {
     homebridge.showSpinner()
     try {
@@ -160,20 +318,7 @@
       const dirResult = await withTimeout(homebridge.request('/default-pki-dir'), 10000, 'Determining storage path')
       pkiDir = loadedConfig.pkiDir || dirResult.pkiDir
 
-      const { identities } = await withTimeout(homebridge.request('/list-identities', { pkiDir }), 10000, 'Checking pairing status')
-      const identity = loadedConfig.identity || (identities.length === 1 ? identities[0] : null)
-
-      if (identity && identities.includes(identity)) {
-        document.getElementById('statusText').textContent = 'Already paired with a panel.'
-        document.getElementById('pairBtn').textContent = 'Pair Again'
-        showSaveCard(loadedConfig.panelIp, identity)
-      }
-      else if (identities.length > 1) {
-        document.getElementById('statusText').textContent = `Multiple paired identities found (${identities.join(', ')}) - set "identity" in the config manually, or pair a new one below.`
-      }
-      else {
-        document.getElementById('statusText').textContent = 'Not paired yet.'
-      }
+      await refreshStatus()
     }
     catch (err) {
       homebridge.toast.error(err.message || String(err), 'Failed to load current config')

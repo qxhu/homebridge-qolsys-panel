@@ -3,9 +3,15 @@ import path from 'node:path'
 import { HomebridgePluginUiServer } from '@homebridge/plugin-ui-utils'
 import { getLocalIp } from '../pairing/network.js'
 import { pairWithPanel } from '../pairing/pair.js'
+import { clearPki } from '../pairing/pki.js'
 
 interface StartPairingPayload {
   pkiDir: string
+}
+
+interface ClearIdentityPayload {
+  pkiDir: string
+  identity: string
 }
 
 class PluginUiServer extends HomebridgePluginUiServer {
@@ -67,6 +73,14 @@ class PluginUiServer extends HomebridgePluginUiServer {
     this.onRequest('/cancel-pairing', async () => {
       this.pairingController?.abort()
       return { cancelled: true }
+    })
+
+    this.onRequest('/clear-identity', async (payload: ClearIdentityPayload) => {
+      if (this.pairingController) {
+        throw new Error('Cancel the in-progress pairing attempt first.')
+      }
+      await clearPki(payload.pkiDir, payload.identity)
+      return { cleared: true }
     })
 
     this.ready()

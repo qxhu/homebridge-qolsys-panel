@@ -24,6 +24,23 @@ const FAKE_BATTERY_FIELDS = {
   remote_panel_plugged: 1,
 }
 
+// The panel's own docs label this "Keepalive command": QolsysController resends it every
+// mqtt_ping seconds (default 300) for the connection's entire lifetime via a dedicated background
+// task, not just once at connect - the panel appears to use it to decide whether this remote is
+// still "Active", separate from (and in addition to) the underlying MQTT/TLS session staying up.
+export function sendPingKeepalive(
+  client: QolsysMqttClient,
+  pluginIp: string,
+  remoteMacFormatted: string,
+): Promise<Record<string, any>> {
+  return client.sendCommand('pingevent', {
+    remote_panel_status: 'Active',
+    macAddress: remoteMacFormatted,
+    ipAddress: pluginIp,
+    ...FAKE_BATTERY_FIELDS,
+  })
+}
+
 // Runs the same handshake QolsysController's mqtt_initialize_session_task does: connect (which
 // doubles as completing pairing on first use), a ping, a pairing-status check, then the full
 // database sync that seeds our view of partitions/zones/devices.
@@ -61,12 +78,7 @@ export async function initializeSession(
 
   log(`connect_v204 response keys: ${Object.keys(connectResponse).join(', ')}`)
 
-  const pingResponse = await client.sendCommand('pingevent', {
-    remote_panel_status: 'Active',
-    macAddress: remoteMacFormatted,
-    ipAddress: pluginIp,
-    ...FAKE_BATTERY_FIELDS,
-  })
+  const pingResponse = await sendPingKeepalive(client, pluginIp, remoteMacFormatted)
   log(`pingevent response keys: ${Object.keys(pingResponse).join(', ')}`)
 
   const pairStatusResponse = await client.sendCommand('pair_status_request')

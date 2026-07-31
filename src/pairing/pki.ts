@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, mkdir, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import forge from 'node-forge'
 
@@ -55,6 +55,15 @@ async function exists(filePath: string): Promise<boolean> {
 
 export async function pkiIsPaired(paths: PkiPaths): Promise<boolean> {
   return (await exists(paths.secure)) && (await exists(paths.qolsysCer))
+}
+
+// Deletes the key/cert/CSR/paired-cert files for one identity. This only removes the local
+// half of the pairing - the panel's own IQ Remote Devices list keeps its entry until removed
+// there too (Settings > Advanced Settings > Installation > Devices > Wi-Fi Devices > IQ Remote
+// Devices), so a clean re-pair needs both sides cleared.
+export async function clearPki(baseDir: string, id: string): Promise<void> {
+  const { dir } = pkiPaths(baseDir, id)
+  await rm(dir, { recursive: true, force: true })
 }
 
 function generateKeyPair(bits: number): Promise<forge.pki.rsa.KeyPair> {
